@@ -107,6 +107,15 @@ function App() {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', width: '100%' }}>
+              {/* reward_detail信息展示，放在棋盘左边 */}
+              <div style={{ minWidth: 220, marginRight: 32, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center' }}>
+                <div style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 8 }}>reward_detail</div>
+                <textarea
+                  style={{ width: 200, height: 180, fontSize: 14, fontFamily: 'monospace', background: '#f6f6f6', border: '1px solid #ccc', borderRadius: 6, padding: 8, resize: 'none' }}
+                  value={stepDetail.reward_detail ? JSON.stringify(stepDetail.reward_detail, null, 2) : ''}
+                  readOnly
+                />
+              </div>
               {/* 翻页按钮 */}
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginRight: 32, gap: 16 }}>
                 <button
@@ -134,9 +143,19 @@ function App() {
               </div>
               {/* reward信息展示 */}
               <div style={{ minWidth: 120, marginLeft: 32, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center' }}>
-                <div style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 8 }}>Reward</div>
-                <div style={{ fontSize: 28, color: '#faad14', fontWeight: 'bold', background: '#fffbe6', borderRadius: 8, padding: '12px 24px', boxShadow: '0 2px 8px #f0f1f2' }}>
-                  {stepDetail.reward}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div>
+                    <div style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 8 }}>Reward</div>
+                    <div style={{ fontSize: 28, color: '#faad14', fontWeight: 'bold', background: '#fffbe6', borderRadius: 8, padding: '12px 24px', boxShadow: '0 2px 8px #f0f1f2' }}>
+                      {stepDetail.reward}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 'bold', fontSize: 18, marginBottom: 8 }}>剩余步数</div>
+                    <div style={{ fontSize: 28, color: '#52c41a', fontWeight: 'bold', background: '#f6ffed', borderRadius: 8, padding: '12px 24px', boxShadow: '0 2px 8px #f0f1f2' }}>
+                      {stepDetail.left_steps}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
