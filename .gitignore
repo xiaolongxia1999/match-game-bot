@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+*.egg
+*.pyo
+*.pyd
+*.pkl
+*.h5
+*.log
+*.sqlite3
+*.db
+*.tmp
+*.swp
+.DS_Store
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# VSCode
+.vscode/
+
+# MacOS
+.DS_Store
+
+# 环境/依赖
+.env/
+venv/
+env/
+ENV/
+.venv/
+
+# Node.js
+node_modules/
+webapp/frontend/node_modules/
+webapp/frontend/build/
+webapp/frontend/dist/
+
+# TensorBoard/训练日志
+*.tfevents.*
+
+# 项目特定目录（如中间数据、输出等）
+rollout_obs/
+sb3_log/
+step_records/
+
+# 其他
+*.npy
+*.csv
+*.json
+
+# 忽略本地配置
+*.local 
