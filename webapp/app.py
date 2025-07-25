@@ -56,12 +56,10 @@ def get_step_detail(step_id):
 
 @app.route("/api/list_json_files")
 def list_json_files():
-    dir_path = request.args.get("dir")
-    if not dir_path:
-        return jsonify({"error": "缺少dir参数"}), 400
-    # 只允许访问BASE_DIR的上级目录以内，防止越权
-    abs_dir = os.path.abspath(os.path.join(BASE_DIR, dir_path))
-    base_root = os.path.abspath(os.path.join(BASE_DIR, ".."))
+    # dir 参数为 step_records 下的相对路径，如 "" 或 "subdir1"
+    dir_path = request.args.get("dir", "")
+    base_root = os.path.abspath(os.path.join(BASE_DIR, "..", "step_records"))
+    abs_dir = os.path.abspath(os.path.join(base_root, dir_path))
     if not abs_dir.startswith(base_root):
         return jsonify({"error": "目录越权"}), 403
     if not os.path.isdir(abs_dir):
@@ -78,5 +76,15 @@ def index():
 def static_proxy(path):
     return send_from_directory(app.static_folder, path)
 
+@app.route("/api/list_dirs")
+def list_dirs():
+    # 以 step_records 目录为根，列出其下所有子目录
+    base_dir = os.path.abspath(os.path.join(BASE_DIR, "..", "step_records"))
+    if not os.path.isdir(base_dir):
+        return jsonify([""])  # 目录不存在时返回空
+    dirs = [d for d in os.listdir(base_dir) if os.path.isdir(os.path.join(base_dir, d))]
+    # 返回子目录名，根目录用空字符串
+    return jsonify([""] + dirs)
+    
 if __name__ == "__main__":
     app.run(debug=True) 

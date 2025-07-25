@@ -78,7 +78,8 @@ class MatchThreeEnv(gym.Env):
             'step': self.step_count,
             'prev_observation': prev_observation,
             'action': step_action,
-            'timestamp': None  # 可以添加时间戳如果需要
+            'timestamp': None,  # 可以添加时间戳如果需要
+            'level': self.level,
         }
 
         try:
@@ -100,12 +101,15 @@ class MatchThreeEnv(gym.Env):
                 'response': None
             })
             self.step_records.append(step_record)
+            self.save_step_records(self.save_step_records_path)
+            self.step_records = []
+
             return observation, reward, terminated, truncated, info
 
         observation = self._get_obs(response)
         self.cur_obs = observation
         info = self._get_info()
-        reward = self.calcu_reward(response)
+        reward, reward_detail = self.calcu_reward(response)
         # 记录step结果
         step_record.update({
             'observation': observation,
@@ -115,7 +119,8 @@ class MatchThreeEnv(gym.Env):
             'error': None,
             'response': response,
             'game_status': self.status_trans.get_match_game_status(response),
-            'left_steps': self.status_trans.get_left_steps(response)
+            'left_steps': self.status_trans.get_left_steps(response),
+            'reward_detail': reward_detail
         })
         self.prev_obs = self.cur_obs # 计算完reward以后，状态更新
         if self.status_trans.get_match_game_status(response) in [0]: # TODO: 这里3还有待确认
@@ -241,6 +246,7 @@ class MatchThreeEnv(gym.Env):
     def calcu_reward(self, obs):
         reward = 0
         target_type = "eliminate" # 消除 or 收集
+        reward_detail = {}
         # 目标情况
         game_status = self.status_trans.get_match_game_status(obs)
         if target_type == "eliminate":
@@ -256,11 +262,12 @@ class MatchThreeEnv(gym.Env):
             cur_target_all_count = int(np.sum(self.cur_obs['target'] * self.cur_obs['target_mask']))
             diff = prev_target_all_count - cur_target_all_count
             reward += (diff * target_clear_score)
-
+            reward_detail["prev_target_all_count"] = prev_target_all_count
+            reward_detail["cur_target_all_count"] = cur_target_all_count
             # TODO: 如果目标是采集金币数量, 这个先不考虑！
             # 消除情况
             ham_dis = hamming_distance(self.prev_obs['item_type_arr'], self.cur_obs['item_type_arr'])
-            
+            reward_detail["ham_dis"] = ham_dis
             # TODO: 增加api返回的状态。
             item_clear_count = Match3JsonExtractor.get_item_clear_count(obs)
             skill_create_count = Match3JsonExtractor.get_skill_create_count(obs)
@@ -301,7 +308,7 @@ class MatchThreeEnv(gym.Env):
         if game_status != 0:
             print("\n")
 
-        return round(reward, 4)
+        return round(reward, 4), reward_detail
 
     def _get_operation_name(self, operation_type):
         """
@@ -466,7 +473,6 @@ class StatusTransform():
         target_mask = np.zeros((self.target_num, ), dtype=int) # 当前关卡，是哪些目标；
         target_state = np.zeros((self.target_num, ), dtype=float) # 目标的数值
         targets_dict = obs['data']['info']['targets']
-
             
         for name, value in targets_dict.items():
             idx = self.target_name2idx[name]

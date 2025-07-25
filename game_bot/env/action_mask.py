@@ -31,6 +31,14 @@ def update_direction_masks_by_elimination_and_tool(item_group_arr, item_type_arr
     for row in range(board_row_size):
         for col in range(board_col_size):
             idx = row * board_col_size + col
+            if item_group_arr[1, row, col] not in [1, 2]:
+                # 如果不是普通元素、不是道具元素不能消除
+                left_mask[idx] = 0
+                right_mask[idx] = 0
+                up_mask[idx] = 0
+                down_mask[idx] = 0
+                continue
+
             # 检查左侧是否越界
             if left_mask[idx]:
                 if (col - 1 < 0 or not can_eliminate_after_swap(item_type_arr_middle, row, col, row, col-1)) and item_group_arr[1, row, col] != 2:

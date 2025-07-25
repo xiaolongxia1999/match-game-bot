@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Card, Typography, Spin } from 'antd';
 import StepSlider from './StepSlider';
 import ItemTypeBoard from './ItemTypeBoard';
+import StepRecordsDashboard from './StepRecordsDashboard';
 
 function App() {
   const [steps, setSteps] = useState([]);
@@ -169,6 +170,10 @@ function App() {
             <pre style={{ maxHeight: 300, overflow: 'auto', background: '#f0f7ff', padding: 12 }}>
               {JSON.stringify(stepDetail.prev_observation, null, 2)}
             </pre>
+          </Card>
+          {/* 新增：全局step记录可视化 */}
+          <Card title="Step记录全局可视化" style={{ marginTop: 32 }}>
+            <StepRecordsDashboard steps={steps} />
           </Card>
         </>
       )}
