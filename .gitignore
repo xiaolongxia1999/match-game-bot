@@ -27,8 +27,7 @@ __pycache__/
 # 环境/依赖
 .env/
 venv/
-env/
-ENV/
+# ENV/
 .venv/
 
 # Node.js
