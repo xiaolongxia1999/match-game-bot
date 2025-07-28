@@ -48,6 +48,7 @@ class MatchThreeEnv(gym.Env):
                 "target": Box(low=0, high=22, shape=(self.status_trans.target_num, ), dtype=np.float32), 
                 "target_mask": Box(low=0, high=1, shape=(self.status_trans.target_num, ), dtype=np.int32), 
                 "left_steps": Box(low=0, high=np.inf, shape=(1, ), dtype=np.int32),
+                "action_mask": Box(low=0, high=1, shape=(self.board_row_size * self.board_col_size * 5, ), dtype=np.int32),
             })
 
         # 当前和上一个状态
@@ -122,7 +123,7 @@ class MatchThreeEnv(gym.Env):
         observation = self._get_obs(response)
         self.cur_obs = observation
         info = self._get_info()
-        cur_action_mask = self._get_action_mask(self.prev_obs) # 做动作后的
+        cur_action_mask = observation['action_mask'].copy().reshape(self.board_row_size * self.board_col_size, 5)
         reward, reward_detail = self._get_reward(response, prev_action_mask, cur_action_mask)
         
         # 记录step结果
@@ -244,7 +245,7 @@ class MatchThreeEnv(gym.Env):
     def _get_obs(self, response):
         board_dict = self.status_trans.board_encoding(response)
         target_mask, target_state = self.status_trans.target_encoding(response)
-        
+
         
         # 特征提取
         can_move_arr = board_dict['can_move_arr'] * board_dict['board_mask'] # 是否可移动mask
@@ -258,6 +259,9 @@ class MatchThreeEnv(gym.Env):
             "target_mask": target_mask,
             "left_steps": np.array([self.status_trans.get_left_steps(response)], dtype=np.int32)
         }
+
+        cur_action_mask = self._get_action_mask(observation) # 做动作后的
+        observation['action_mask'] = cur_action_mask.reshape(-1, )
         return observation
 
     def _get_reward(self, obs, prev_action_mask=None, cur_action_mask=None):

@@ -159,12 +159,17 @@ class Match3RewardCalculator:
         for i in range(len(prev_targets)):
             if prev_obs['target_mask'][i] > 0:  # 只考虑激活的目标
                 target_id = str(self._get_target_id_by_index(i))
-                difficulty_weight = self.target_difficulty_weights.get(target_id, 1.0)
+
+                # difficulty_weight = self.target_difficulty_weights.get(target_id, 1.0)
                 
                 progress = prev_targets[i] - cur_targets[i]
-                target_progress += progress
-                # if progress > 0:
-                #     target_progress += progress * difficulty_weight
+
+                if progress >= 0:
+                    # target_progress += progress * difficulty_weight
+                    target_progress += progress
+                else:
+                    # 如果是收集任务那么 progress就是负数
+                    target_progress += (-progress / 20.) # 缩小一下reward
                 
                 # total_target_weight += difficulty_weight
         
