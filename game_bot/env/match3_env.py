@@ -4,8 +4,9 @@ import numpy as np
 from gymnasium.spaces import Dict, Box, Discrete, MultiDiscrete
 import json
 
+from game_bot.env import action_mask
 from game_bot.env.match_api import start_game, game_operation, reset_game
-from game_bot.env.match_reward import hamming_distance
+from game_bot.env.match_reward import hamming_distance, Match3RewardCalculator
 from game_bot.env.action_mask import update_direction_masks_by_board, update_direction_masks_by_elimination_and_tool, update_direction_mask_for_tool_swap
 
 # 定义基础URL
@@ -34,6 +35,9 @@ class MatchThreeEnv(gym.Env):
         self.action_space = MultiDiscrete([self.board_row_size * self.board_col_size * self.operation_type_num]) # 每个格子有9中操作，格子操作每局:单击=0,左=1,右=2,上=3,下=4 后面这些应该可以不用：续关道具=9,跳过结算流程=10,开始结算流程=11，一个默认状态=-1,,道具1=5,道具2=6,道具3=7,道具4=8,
         # 有三层棋盘，每个格子上有很多种元素
         self.status_trans = StatusTransform()
+        
+        # 初始化奖励计算器
+        self.reward_calculator = Match3RewardCalculator()
 
         self.observation_space = Dict(
             {
@@ -49,6 +53,9 @@ class MatchThreeEnv(gym.Env):
         # 当前和上一个状态
         self.prev_obs = None
         self.cur_obs = None
+
+        self.cur_action_mask = None
+        self.prev_action_mask = None
         
         self.episode = 0
         # 新增变量：记录当前已玩轮数
@@ -60,6 +67,11 @@ class MatchThreeEnv(gym.Env):
 
 
     def step(self, action):
+        if self.cur_action_mask is None:
+            prev_action_mask = self._get_action_mask(self.prev_obs) # 上一帧的action_mask
+        else:
+            prev_action_mask = self.cur_action_mask # 防止重复计算，直接获取上次的计算结果
+
         self.episode += 1
         self.step_count += 1
         action = int(action[0])
@@ -80,6 +92,7 @@ class MatchThreeEnv(gym.Env):
             'action': step_action,
             'timestamp': None,  # 可以添加时间戳如果需要
             'level': self.level,
+            'action_mask': prev_action_mask.reshape(-1, ), #作用在prev_observation上的是prev_action_mask ,可视化里面最开始读取的是这个（-1， ）shape
         }
 
         try:
@@ -109,7 +122,9 @@ class MatchThreeEnv(gym.Env):
         observation = self._get_obs(response)
         self.cur_obs = observation
         info = self._get_info()
-        reward, reward_detail = self.calcu_reward(response)
+        cur_action_mask = self._get_action_mask(self.prev_obs) # 做动作后的
+        reward, reward_detail = self._get_reward(response, prev_action_mask, cur_action_mask)
+        
         # 记录step结果
         step_record.update({
             'observation': observation,
@@ -122,11 +137,14 @@ class MatchThreeEnv(gym.Env):
             'left_steps': self.status_trans.get_left_steps(response),
             'reward_detail': reward_detail
         })
+
         self.prev_obs = self.cur_obs # 计算完reward以后，状态更新
+
         if self.status_trans.get_match_game_status(response) in [0]: # TODO: 这里3还有待确认
             terminated = False
         else:
             terminated = True
+
         truncated = False
         # 更新terminated状态
         step_record['terminated'] = terminated
@@ -137,11 +155,12 @@ class MatchThreeEnv(gym.Env):
 
         return observation, reward, terminated, truncated, info
 
-    # def reset(self, instance_id=None, level=None, seed=None):
     def reset(self, seed: Optional[int] = 0, options: Optional[dict] = None):
         super().reset(seed=seed)
         self.prev_obs = None
         self.cur_obs = None
+        self.prev_action_mask = None
+        self.cur_action_mask = None
         self.episode = 0
         self.step_count = 0  # 重置step计数
         
@@ -157,12 +176,7 @@ class MatchThreeEnv(gym.Env):
         info = self._get_info()
         self.prev_obs = observation
 
-        import os
-        if not os.path.exists("./rollout_obs"):
-            os.makedirs("./rollout_obs")
-        
         self.current_round += 1
-
         self.step_records = []
         
         return observation, info
@@ -175,10 +189,13 @@ class MatchThreeEnv(gym.Env):
         pass
     
     def valid_action_mask(self):
-        
+        action_mask = self._get_action_mask(self.prev_obs)
+        return action_mask.reshape(-1, ) # shape: (N*5, )
+    
+    def _get_action_mask(self, obs):
         # 先知道地图的样子
-        board_mask = self.prev_obs['board_mask'].reshape([self.board_row_size, self.board_col_size])
-        can_move_arr = self.prev_obs['can_move_arr'].reshape([self.board_row_size, self.board_col_size])
+        board_mask = obs['board_mask'].reshape([self.board_row_size, self.board_col_size])
+        can_move_arr = obs['can_move_arr'].reshape([self.board_row_size, self.board_col_size])
         # 操作总共有5种，单击=0,左=1,右=2,上=3,下=4
         click_mask = np.zeros((self.board_row_size * self.board_col_size, ), dtype=np.int32)
         left_mask = np.zeros((self.board_row_size * self.board_col_size, ), dtype=np.int32)
@@ -187,7 +204,7 @@ class MatchThreeEnv(gym.Env):
         down_mask = np.zeros((self.board_row_size * self.board_col_size, ), dtype=np.int32)
         
         # 将item_group_arr还原为原始矩阵形状
-        item_group_arr = self.prev_obs['item_group_arr']
+        item_group_arr = obs['item_group_arr']
         if item_group_arr.ndim == 1:
             item_group_arr = item_group_arr.reshape([3, self.board_row_size, self.board_col_size])
         
@@ -200,11 +217,8 @@ class MatchThreeEnv(gym.Env):
             self.board_row_size, self.board_col_size
         )
 
-        # 获取当前棋盘的元素类型
-        item_type_arr_middle = self.prev_obs['item_type_arr'].reshape(3, self.board_row_size, self.board_col_size)[1]
-
         update_direction_masks_by_elimination_and_tool(
-            item_group_arr, item_type_arr_middle, left_mask, right_mask, up_mask, down_mask,
+            item_group_arr, obs, left_mask, right_mask, up_mask, down_mask,
             self.board_row_size, self.board_col_size
         ) # 操作只发生在middle层
 
@@ -212,15 +226,17 @@ class MatchThreeEnv(gym.Env):
         # 将各方向的mask按顺序stack，顺序需与decode_action一致
         # 假设decode_action的operation_type_num顺序为: click, left, right, up, down
         action_mask = np.stack([
-            click_mask,    # shape: (board_row_size, board_col_size) 或 (N,)
-            left_mask,
-            right_mask,
-            up_mask,
-            down_mask
-        ], axis=-1)  # shape: (N, 5)
-        # print(">>>>> action_mask: ", action_mask)
-        return action_mask.reshape(-1, )
- 
+                                click_mask,    # shape: (board_row_size, board_col_size) 或 (N,)
+                                left_mask,
+                                right_mask,
+                                up_mask,
+                                down_mask
+                            ], axis=-1)  # shape: (N, 5)
+        
+        return action_mask
+
+
+
     def _get_info(self):
         info = {}
         return info
@@ -228,6 +244,7 @@ class MatchThreeEnv(gym.Env):
     def _get_obs(self, response):
         board_dict = self.status_trans.board_encoding(response)
         target_mask, target_state = self.status_trans.target_encoding(response)
+        
         
         # 特征提取
         can_move_arr = board_dict['can_move_arr'] * board_dict['board_mask'] # 是否可移动mask
@@ -243,72 +260,42 @@ class MatchThreeEnv(gym.Env):
         }
         return observation
 
-    def calcu_reward(self, obs):
-        reward = 0
-        target_type = "eliminate" # 消除 or 收集
-        reward_detail = {}
-        # 目标情况
+    def _get_reward(self, obs, prev_action_mask=None, cur_action_mask=None):
+        """使用新的智能奖励计算器"""
+        reward, reward_detail = self.reward_calculator.calculate_reward(
+            prev_obs=self.prev_obs,
+            cur_obs=self.cur_obs,
+            game_response=obs,
+            level=self.level,
+            step_count=self.step_count,
+            prev_action_mask=prev_action_mask,
+            cur_action_mask=cur_action_mask
+        )
+        
+        # 打印详细的奖励信息
         game_status = self.status_trans.get_match_game_status(obs)
-        if target_type == "eliminate":
-            target_clear_score = 1
-            item_clear_score = 0.05
-            skill_create_score = 0.2
-            ham_dis_score = 2
-            game_win_score = 10
-            game_lose_score = -10
-
-            # 如果目标是消除指定数量的元素
-            prev_target_all_count = int(np.sum(self.prev_obs['target'] * self.prev_obs['target_mask']))
-            cur_target_all_count = int(np.sum(self.cur_obs['target'] * self.cur_obs['target_mask']))
-            diff = prev_target_all_count - cur_target_all_count
-            reward += (diff * target_clear_score)
-            reward_detail["prev_target_all_count"] = prev_target_all_count
-            reward_detail["cur_target_all_count"] = cur_target_all_count
-            # TODO: 如果目标是采集金币数量, 这个先不考虑！
-            # 消除情况
-            ham_dis = hamming_distance(self.prev_obs['item_type_arr'], self.cur_obs['item_type_arr'])
-            reward_detail["ham_dis"] = ham_dis
-            # TODO: 增加api返回的状态。
-            item_clear_count = Match3JsonExtractor.get_item_clear_count(obs)
-            skill_create_count = Match3JsonExtractor.get_skill_create_count(obs)
-            reward += (item_clear_count * item_clear_score)
-            reward += (skill_create_count * skill_create_score)
-
-            # TODO: 后续可以调一下归一化系数
-            ham_dis = ham_dis / (self.board_col_size * self.board_row_size) * ham_dis_score
-            reward += ham_dis
-            
-            # 胜利情况
-            if game_status in [2, 3]: # TODO: 这个得进一步确认
-                # 胜利
-                reward += game_win_score
-                reward += self.status_trans.get_left_steps(obs) # 剩余步数越多越好
-            
-            elif game_status in [1]:
-                # 失败
-                reward += game_lose_score
-        elif target_type == "collect_gold":
-            pass
-        else:
-            raise ValueError(f"Undefined target type: {target_type} !!!")
-
- 
+        left_steps = self.status_trans.get_left_steps(obs)
+        
         print(
             f"level: {self.level} | "
             f"reward: {reward:.4f} | "
-            f"diff: {diff:.4f} | "
-            f"ham: {ham_dis:.4f} | "
-            f"prev target: {prev_target_all_count} | "
-            f"cur target: {cur_target_all_count} | "
-            f"item clear: {item_clear_count} | "
-            f"skill create: {skill_create_count} | "
-            f"left steps: {self.status_trans.get_left_steps(obs)} | "
+            f"target: {np.sum(self.cur_obs['target'])} |"
+            f"target 种类: {np.sum(self.cur_obs['target_mask'])} |"
+            f"target_progress: {reward_detail.get('target_progress', 0):.2f} | "
+            f"clear efficiency: {reward_detail.get('efficiency', 0):.2f} | "
+            f"skill: {reward_detail.get('skill_creation', 0):.2f} | "
+            f"board_change: {reward_detail.get('board_change', 0):.2f} | "
+            # f"step_efficiency: {reward_detail.get('step_efficiency', 0):.2f} | "
+            f"game_end_rw: {reward_detail.get('game_end', 0)} | "
+            # f"difficulty_mult: {reward_detail.get('difficulty_multiplier', 1.0):.2f} | "
+            f"left steps: {left_steps} | "
             f"game status: {game_status}"
         )
+        
         if game_status != 0:
             print("\n")
 
-        return round(reward, 4), reward_detail
+        return reward, reward_detail
 
     def _get_operation_name(self, operation_type):
         """

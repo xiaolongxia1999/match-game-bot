@@ -24,64 +24,135 @@ def update_direction_masks_by_board(board_mask, can_move_arr, left_mask, right_m
                 if row < board_row_size - 1 and board_mask[row+1, col] == 1 and can_move_arr[row+1, col] == 1:
                     down_mask[idx] = 1
 
-def update_direction_masks_by_elimination_and_tool(item_group_arr, item_type_arr_middle, left_mask, right_mask, up_mask, down_mask, board_row_size, board_col_size):
+def update_direction_masks_by_elimination_and_tool(item_group_arr, item_type_arr, left_mask, right_mask, up_mask, down_mask, board_row_size, board_col_size):
     """
+    这里的逻辑是把无效的action置0；
     同时考虑三消和是否是道具的情况，并且为了减少动作空间，只考虑当前元素是否是道具，和当前元素交换到边上以后，能不能和周围元素组成三消。
+    还需要考虑top层是不是有元素会压住middle层。如果middle层的元素被top层压住无法组合进行消除，那么就无法交换。
+    但如果当前元素是道具，则可以直接交换，不需要考虑是否被压住。
     """
+    arr = item_type_arr['item_type_arr'].reshape(3, board_row_size, board_col_size)
+    top = arr[0]
+    middle = arr[1]
+
     for row in range(board_row_size):
         for col in range(board_col_size):
             idx = row * board_col_size + col
-            if item_group_arr[1, row, col] not in [1, 2]:
-                # 如果不是普通元素、不是道具元素不能消除
+            if item_group_arr[1, row, col] not in [1, 2] or top[row, col] != 0:
+                # 如果不是普通元素、不是道具元素不能消除, 或者top有元素则也无法消除
                 left_mask[idx] = 0
                 right_mask[idx] = 0
                 up_mask[idx] = 0
                 down_mask[idx] = 0
                 continue
 
-            # 检查左侧是否越界
-            if left_mask[idx]:
-                if (col - 1 < 0 or not can_eliminate_after_swap(item_type_arr_middle, row, col, row, col-1)) and item_group_arr[1, row, col] != 2:
-                    # 如果不能交换消除并且不是道具就设置为0，如果不能交换消除但是是道具就不设置为0，因为道具可以交换消除
-                    left_mask[idx] = 0
-            # 检查右侧是否越界
-            if right_mask[idx]:
-                if col + 1 >= board_col_size or not can_eliminate_after_swap(item_type_arr_middle, row, col, row, col+1) and item_group_arr[1, row, col] != 2:
-                    right_mask[idx] = 0
-            # 检查上方是否越界
-            if up_mask[idx]:
-                if row - 1 < 0 or not can_eliminate_after_swap(item_type_arr_middle, row, col, row-1, col) and item_group_arr[1, row, col] != 2:
-                    up_mask[idx] = 0
-            # 检查下方是否越界
-            if down_mask[idx]:
-                if row + 1 >= board_row_size or not can_eliminate_after_swap(item_type_arr_middle, row, col, row+1, col) and item_group_arr[1, row, col] != 2:
-                    down_mask[idx] = 0
+            # 普通元素，必须能三消才允许交换，道具元素不需要考虑三消
+            if item_group_arr[1, row, col] == 1:
+                if left_mask[idx] and not can_eliminate_after_swap(middle, row, col, row, col-1, top):
+                        left_mask[idx] = 0
+                if right_mask[idx] and not can_eliminate_after_swap(middle, row, col, row, col+1, top):
+                        right_mask[idx] = 0
+                if up_mask[idx] and not can_eliminate_after_swap(middle, row, col, row-1, col, top):
+                        up_mask[idx] = 0
+                if down_mask[idx] and not can_eliminate_after_swap(middle, row, col, row+1, col, top):
+                        down_mask[idx] = 0
 
-def can_eliminate_after_swap(board, row1, col1, row2, col2):
+def can_eliminate_after_swap(board, row1, col1, row2, col2, top):
     """
-    检查交换(row1, col1)和(row2, col2)后，是否能形成3连或4方块
+    检查交换(row1, col1)和(row2, col2)后，是否能形成3连或4方块，且组成三消的元素上方top层不能有元素压住
     row1,col1是当前操作元素，row2,col2是被交换的元素.
-    所有这是一个镜像问题，为了减少动作空间，只考虑（row1,col1）挪到（row2, col2)后，能不能和周围元素组成组合进行消除。
     board: 2D numpy数组，元素类型
-
+    top: 2D numpy数组，top层元素（可为None，兼容老用法）
     """
-    # 只交换两个点，不 copy
-    if (row1, col1) == (row2, col2):
-        raise ValueError("row1, col1和row2, col2不能相同")
-    # 元素值相同不能交换
+
     if board[row1, col1] == board[row2, col2]:
+        # 相同元素不能交换
         return False
 
     temp = board[row1, col1]
     board[row1, col1] = board[row2, col2]
     board[row2, col2] = temp
 
-    result = check_line(board, row2, col2) 
+    # 检查横向
+    val = board[row2, col2]
+    horizontal = [(row2, col2)]
+    r = 3 # 半径
+    # 向左
+    for d in range(1, r):
+        nc = col2 - d
+        if nc < 0 or board[row2, nc] != val:
+            break
+        horizontal.append((row2, nc))
+    # 向右
+    for d in range(1, r):
+        nc = col2 + d
+        if nc >= board.shape[1] or board[row2, nc] != val:
+            break
+        horizontal.append((row2, nc))
+    if len(horizontal) >= 3:
+        for r, c in horizontal:
+            if top[r, c] != 0:
+                # 有被压住
+                board[row2, col2] = board[row1, col1]
+                board[row1, col1] = temp
+                return False
 
-    # 还原
+        board[row2, col2] = board[row1, col1]
+        board[row1, col1] = temp
+        return True
+
+    # 检查纵向
+    vertical = [(row2, col2)]
+    for d in range(1, r):
+        nr = row2 - d
+        if nr < 0 or board[nr, col2] != val:
+            break
+        vertical.append((nr, col2))
+    for d in range(1, r):
+        nr = row2 + d
+        if nr >= board.shape[0] or board[nr, col2] != val:
+            break
+        vertical.append((nr, col2))
+    if len(vertical) >= 3:
+        for r, c in vertical:
+            if top[r, c] != 0:
+                board[row2, col2] = board[row1, col1]
+                board[row1, col1] = temp
+                return False
+        board[row2, col2] = board[row1, col1]
+        board[row1, col1] = temp
+        return True
+
+    # 检查4方块
+    for dr, dc in [(0,0), (-1,0), (0,-1), (-1,-1)]:
+        try:
+            if (row2+dr >= 0 and col2+dc >= 0 and
+                row2+dr+1 < board.shape[0] and col2+dc+1 < board.shape[1]):
+                v = board[row2+dr, col2+dc]
+                if v == val and \
+                    board[row2+dr+1, col2+dc] == val and \
+                    board[row2+dr, col2+dc+1] == val and \
+                    board[row2+dr+1, col2+dc+1] == val:
+                    if top is not None:
+                        coords = [
+                            (row2+dr, col2+dc),
+                            (row2+dr+1, col2+dc),
+                            (row2+dr, col2+dc+1),
+                            (row2+dr+1, col2+dc+1)
+                        ]
+                        for r, c in coords:
+                            if top[r, c] != 0:
+                                board[row2, col2] = board[row1, col1]
+                                board[row1, col1] = temp
+                                return False
+                    board[row2, col2] = board[row1, col1]
+                    board[row1, col1] = temp
+                    return True
+        except:
+            continue
     board[row2, col2] = board[row1, col1]
     board[row1, col1] = temp
-    return result 
+    return False
 
 def count_same(board, r, c, dr, dc, max_range=3):
     """统计(r, c)位置在指定方向上与自身相同的连续元素数量（不包括自身）"""
