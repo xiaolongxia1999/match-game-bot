@@ -140,6 +140,7 @@ function App() {
                   itemTypeArr={stepDetail.prev_observation?.item_type_arr} 
                   itemGroupArr={stepDetail.prev_observation?.item_group_arr}
                   action={stepDetail.action}
+                  actionMask={stepDetail.action_mask}
                 />
               </div>
               {/* reward信息展示 */}

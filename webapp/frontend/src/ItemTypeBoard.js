@@ -144,37 +144,11 @@ const COLORS = [
   '#e8eaf6', // 柔和蓝白
   '#f5f5f5', // 极浅灰
   '#fffde7', // 柔和黄白
-  '#e0f7fa', // 柔和青白
-  '#f9fbe7', // 柔和黄白
-  '#fbe9e7', // 柔和橙白
-  '#e3f2fd', // 柔和蓝白
-  '#ede7f6', // 柔和紫白
-  '#f3e5f5', // 柔和紫白
-  '#e0f2f1', // 柔和青白
-  '#f1f8e9', // 柔和绿白
-  '#fce4ec', // 柔和粉白
-  '#f3e5f5', // 柔和紫白
-  '#e8eaf6', // 柔和蓝白
-  '#f5f5f5', // 极浅灰
-  '#fffde7', // 柔和黄白
-  '#e0f7fa', // 柔和青白
-  '#f9fbe7', // 柔和黄白
-  '#fbe9e7', // 柔和橙白
-  '#e3f2fd', // 柔和蓝白
-  '#ede7f6', // 柔和紫白
-  '#f3e5f5', // 柔和紫白
-  '#e0f2f1', // 柔和青白
-  '#f1f8e9', // 柔和绿白
-  '#fce4ec', // 柔和粉白
-  '#f3e5f5', // 柔和紫白
-  '#e8eaf6', // 柔和蓝白
-  '#f5f5f5', // 极浅灰
-  '#fffde7', // 柔和黄白
 ];
 function getColor(idx) { return COLORS[idx % COLORS.length]; }
 const LAYER_NAMES = ['top', 'middle', 'bottom'];
 
-export default function ItemTypeBoard({ itemTypeArr, itemGroupArr, row = 11, col = 9, layer = 3, action }) {
+export default function ItemTypeBoard({ itemTypeArr, itemGroupArr, row = 11, col = 9, layer = 3, action, actionMask }) {
   const [currentLayer, setCurrentLayer] = useState(1);
   if (!itemTypeArr) return null;
   // 还原为3D数组
@@ -189,6 +163,22 @@ export default function ItemTypeBoard({ itemTypeArr, itemGroupArr, row = 11, col
       }
     }
   }
+
+  // 解析 actionMask，shape: (row*col*5,)
+  // 5种操作：点击=0,左=1,右=2,上=3,下=4
+  let maskArr = null;
+  if (actionMask && Array.isArray(actionMask) && actionMask.length === row * col * 5) {
+    maskArr = [];
+    for (let r = 0; r < row; r++) {
+      maskArr.push([]);
+      for (let c = 0; c < col; c++) {
+        // 取出该格子的5个操作mask
+        const base = (r * col + c) * 5;
+        maskArr[r].push(actionMask.slice(base, base + 5));
+      }
+    }
+  }
+  const OP_NAMES = ['点击', '左移', '右移', '上移', '下移'];
 
   // 计算移动终点
   let moveFrom = null, moveTo = null;
@@ -232,20 +222,26 @@ export default function ItemTypeBoard({ itemTypeArr, itemGroupArr, row = 11, col
                   let highlight = false;
                   if (moveFrom && moveFrom.row === r && moveFrom.col === c) highlight = 'from';
                   if (moveTo && moveTo.row === r && moveTo.col === c) highlight = 'to';
+                  // 判断 action mask
+                  let maskOps = maskArr ? maskArr[r][c] : null;
+                  let maskActive = maskOps && maskOps.some(v => v);
+                  let maskTip = maskOps ? maskOps.map((v, i) => v ? OP_NAMES[i] : null).filter(Boolean).join('、') : '';
                   return (
                     <td
                       key={c}
                       style={{
                         width: 32, height: 32,
                         background: getColor(cell),
-                        border: highlight ? (highlight === 'from' ? '2px solid red' : '2px dashed red') : '1px solid #ccc',
+                        border: highlight ? (highlight === 'from' ? '2px solid red' : '2px dashed red') : maskActive ? '3px solid #00ff00' : '1px solid #ccc',
                         textAlign: 'center',
                         fontSize: 12,
                         cursor: 'pointer',
                         padding: 0,
+                        position: 'relative',
+                        boxShadow: maskActive ? '0 0 8px #00ff00' : 'none',
                       }}
                     >
-                      <Tooltip title={`(${r},${c}) 类型: ${ITEM_TYPE_MAP[cell] || cell} (编号:${cell})`}>
+                      <Tooltip title={`(${r},${c}) 类型: ${ITEM_TYPE_MAP[cell] || cell} (编号:${cell})` + (maskTip ? `\n可行动作: ${maskTip}` : '')}>
                         <span style={{ display: 'inline-block', width: '100%', height: '100%' }}>
                           {ITEM_TYPE_MAP[cell] || cell}
                         </span>
