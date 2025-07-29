@@ -279,25 +279,27 @@ class MatchThreeEnv(gym.Env):
         game_status = self.status_trans.get_match_game_status(obs)
         left_steps = self.status_trans.get_left_steps(obs)
         
-        # print(
-        #     f"level: {self.level} | "
-        #     f"reward: {reward:.4f} | "
-        #     f"target: {np.sum(self.cur_obs['target'])} |"
-        #     f"target 种类: {np.sum(self.cur_obs['target_mask'])} |"
-        #     f"target_progress: {reward_detail.get('target_progress', 0):.2f} | "
-        #     f"clear efficiency: {reward_detail.get('efficiency', 0):.2f} | "
-        #     f"skill: {reward_detail.get('skill_creation', 0):.2f} | "
-        #     f"board_change: {reward_detail.get('board_change', 0):.2f} | "
-        #     # f"step_efficiency: {reward_detail.get('step_efficiency', 0):.2f} | "
-        #     f"game_end_rw: {reward_detail.get('game_end', 0)} | "
-        #     # f"difficulty_mult: {reward_detail.get('difficulty_multiplier', 1.0):.2f} | "
-        #     f"left steps: {left_steps} | "
-        #     f"game status: {game_status}"
-        # )
+        """
+        print(
+            f"level: {self.level} | "
+            f"reward: {reward:.4f} | "
+            f"target: {np.sum(self.cur_obs['target'])} |"
+            f"target 种类: {np.sum(self.cur_obs['target_mask'])} |"
+            f"target_progress: {reward_detail.get('target_progress', 0):.2f} | "
+            f"clear efficiency: {reward_detail.get('efficiency', 0):.2f} | "
+            f"skill: {reward_detail.get('skill_creation', 0):.2f} | "
+            f"board_change: {reward_detail.get('board_change', 0):.2f} | "
+            # f"step_efficiency: {reward_detail.get('step_efficiency', 0):.2f} | "
+            f"game_end_rw: {reward_detail.get('game_end', 0)} | "
+            # f"difficulty_mult: {reward_detail.get('difficulty_multiplier', 1.0):.2f} | "
+            f"left steps: {left_steps} | "
+            f"game status: {game_status}"
+        )
         
-        # if game_status != 0:
-        #     print("\n")
-
+        if game_status != 0:
+            print("\n")
+        """
+        
         return reward, reward_detail
 
     def _get_operation_name(self, operation_type):
