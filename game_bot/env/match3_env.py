@@ -115,7 +115,9 @@ class MatchThreeEnv(gym.Env):
                 'response': None
             })
             self.step_records.append(step_record)
-            self.save_step_records(self.save_step_records_path)
+            if self.save_step_records_path:
+                self.save_step_records(self.save_step_records_path)
+                
             self.step_records = []
 
             return observation, reward, terminated, truncated, info
