@@ -2,8 +2,10 @@ import requests
 import json
 import time
 
-# 定义基础URL
-BASE_URL = "http://172.20.41.246:32766/api/Algorithm"
+import os
+
+# 定义基础URL，从环境变量获取，若未设置则使用默认值
+BASE_URL = os.environ.get("MATCH_API_BASE_URL", "http://172.20.41.246:32766/api/Algorithm")
     
 def start_game(instance_id=0, level=0, rand_seed=0):
     """启动游戏"""

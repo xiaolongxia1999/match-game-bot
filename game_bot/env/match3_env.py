@@ -9,9 +9,6 @@ from game_bot.env.match_api import start_game, game_operation, reset_game
 from game_bot.env.match_reward import hamming_distance, Match3RewardCalculator
 from game_bot.env.action_mask import update_direction_masks_by_board, update_direction_masks_by_elimination_and_tool, update_direction_mask_for_tool_swap
 
-# 定义基础URL
-BASE_URL = "http://172.20.41.246:32766/api/Algorithm"
-
 
 class MatchThreeEnv(gym.Env):
     """三消游戏env"""
