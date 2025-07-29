@@ -34,27 +34,28 @@ def make_env(rank):
                     #    save_step_records_path=f"./step_records/env_{rank}",
                        seed=0,
                        level_range=[1, 1000],
-                       max_episode_steps=200
+                       max_episode_steps=100  # 降低到100步，足够覆盖50步的游戏
                        )
         env = ActionMasker(env, mask_fn)  # Wrap to enable masking
         return env
     return _init
 
 # 创建多个环境
-num_envs = 10
+num_envs = 16  # 增加并行环境数量
+n_steps = 512  # 减少每个环境的步数，512步约等于10局游戏
 env = DummyVecEnv([make_env(i) for i in range(num_envs)])
 
 policy_kwargs = dict(
                     features_extractor_class=EmbeddingLayerExtractor,
                     activation_fn=nn.ReLU,
-                    net_arch=[dict(pi=[128, 128, 64], vf=[128, 128, 64])]
+                    net_arch=[dict(pi=[256, 256, 128], vf=[256, 256, 128])]  # 更深的网络
                     )
 
 model = MaskablePPO(MaskableMultiInputActorCriticPolicy, env, 
-            n_steps = 2048, 
-            batch_size = 64,
+            n_steps = n_steps, 
+            batch_size = 128,  # 增加batch_size
             n_epochs = 10,
-            # lr_schedule = 0.0001,
+            learning_rate = 3e-4,  # 添加学习率
             policy_kwargs=policy_kwargs, 
             verbose=2)
             
