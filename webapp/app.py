@@ -57,14 +57,22 @@ def get_step_detail(step_id):
 @app.route("/api/list_json_files")
 def list_json_files():
     # dir 参数为 step_records 下的相对路径，如 "" 或 "subdir1"
-    dir_path = request.args.get("dir", "")
-    base_root = os.path.abspath(os.path.join(BASE_DIR, "..", "step_records"))
-    abs_dir = os.path.abspath(os.path.join(base_root, dir_path))
-    if not abs_dir.startswith(base_root):
-        return jsonify({"error": "目录越权"}), 403
+    abs_dir = request.args.get("dir", "")
+
     if not os.path.isdir(abs_dir):
         return jsonify({"error": "目录不存在"}), 404
-    files = [f for f in os.listdir(abs_dir) if f.endswith(".json")]
+
+    # INSERT_YOUR_CODE
+    # 递归列出abs_dir目录下所有后缀为json的文件（返回相对路径）
+    result_files = []
+    for root, dirs, filenames in os.walk(abs_dir):
+        for fname in filenames:
+            if fname.endswith(".json"):
+                # 计算相对路径
+                rel_path = os.path.relpath(os.path.join(root, fname), abs_dir)
+                result_files.append(rel_path)
+    files = result_files
+
     return jsonify(files)
 
 # 前端静态文件
