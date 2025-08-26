@@ -51,3 +51,7 @@ step_records/
 
 # 忽略本地配置
 *.local 
+
+
+*step_records*/
+*.pytest_cache/

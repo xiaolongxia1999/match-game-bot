@@ -14,8 +14,8 @@ BASE_WEIGHTS = {
     # 'clickmask_change': 0.1,     # clickmask变化奖励权重
     # 'swapmask_change': 0.1,      # 方向交换mask变化奖励权重
     # 'difficulty_adjustment': 1.2, # 难度调整系数
-    'win_bonus': 20.0,           # 胜利奖励
-    'lose_penalty': -20.0,        # 失败惩罚
+    'win_bonus': 40.0,           # 胜利奖励
+    'lose_penalty': -40.0,        # 失败惩罚
 }
 
 # 目标类型难度系数（暂时全部设置为1，后续根据实际难度再调整）

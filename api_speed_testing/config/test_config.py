@@ -5,7 +5,8 @@
 
 # API配置
 API_CONFIG = {
-    "base_url": "http://172.20.41.246:32766/api/Algorithm",
+    # "base_url": "http://172.20.41.246:32766/api/Algorithm",
+    "base_url": "http://0.0.0.0:32766/api/Algorithm",
     "timeout": 30,  # 请求超时时间（秒）
     "headers": {"Content-Type": "application/json"}
 }

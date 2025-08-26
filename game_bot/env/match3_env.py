@@ -1,9 +1,10 @@
 from typing import Optional
+from collections import deque
 import gymnasium as gym
 import numpy as np
 from gymnasium.spaces import Dict, Box, Discrete, MultiDiscrete
 import json
-
+import random
 from game_bot.env import action_mask
 from game_bot.env.match_api import start_game, game_operation, reset_game
 from game_bot.env.match_reward import hamming_distance, Match3RewardCalculator
@@ -14,15 +15,27 @@ from loguru import logger
 class MatchThreeEnv(gym.Env):
     """三消游戏env"""
 
-    def __init__(self, instance_id, level=None, seed=0, level_range=None, save_step_records_path=""):
+    def __init__(self, instance_id, level=None, seed=0, level_range=None, save_step_records_path="", level_list=None):
         super().__init__()
+        # 设置实例级随机数生成器（避免全局seed互相影响）
+        self._py_rng = random.Random(int(instance_id) + 100)
+        try:
+            # numpy 新版生成器
+            self._np_rng = np.random.default_rng(int(instance_id) + 100)
+        except Exception:
+            # 兼容性兜底
+            np.random.seed(int(instance_id) + 100)
+            self._np_rng = None
         self.instance_id = instance_id
         self.level_range = level_range
         self.save_step_records_path = save_step_records_path
-        if level is None:
-            self.level = np.random.randint(self.level_range[0], self.level_range[1])
-        else:
-            self.level = level
+        # 拷贝外部传入的列表，避免多个实例共享同一对象
+        self.level_list = list(level_list) if level_list is not None else []
+        # 使用实例级随机器打乱，避免全局随机器副作用
+        if self.level_list:
+            self._py_rng.shuffle(self.level_list)
+        self.current_round = 0
+        self.set_level(level=level)
         self.seed = seed
         self.board_row_size = 11
         self.board_col_size = 9
@@ -56,13 +69,13 @@ class MatchThreeEnv(gym.Env):
         self.cur_action_mask = None
         self.prev_action_mask = None
         
-        self.episode = 0
         # 新增变量：记录当前已玩轮数
-        self.current_round = 0
         
         # 新增：用于记录每个step的调试信息
         self.step_records = []  # 记录每个step的详细信息
         self.step_count = 0     # 当前step计数
+        # 最近N局胜负记录（1=胜，0=负）用于滑动胜率
+        self._recent_outcomes = deque(maxlen=100)
 
 
     def step(self, action):
@@ -71,7 +84,6 @@ class MatchThreeEnv(gym.Env):
         else:
             prev_action_mask = self.cur_action_mask # 防止重复计算，直接获取上次的计算结果
 
-        self.episode += 1
         self.step_count += 1
         action = int(action[0])
         row, col, operation_type = decode_action(action, self.board_col_size, self.operation_type_num)
@@ -156,6 +168,14 @@ class MatchThreeEnv(gym.Env):
         if terminated and self.save_step_records_path:
             self.save_step_records(self.save_step_records_path)
 
+        # 在返回前计算并附加滑动胜率（若已结束一局）
+        if terminated:
+            game_status_val = int(step_record.get('game_status', -1))
+            is_win = 1 if game_status_val == 3 else 0
+            self._recent_outcomes.append(is_win)
+            rolling_win_rate_100 = (sum(self._recent_outcomes) / len(self._recent_outcomes)) if len(self._recent_outcomes) > 0 else 0.0
+ 
+
         info = self._get_info(step_record)
 
         return observation, reward, terminated, truncated, info
@@ -167,26 +187,24 @@ class MatchThreeEnv(gym.Env):
         self.cur_obs = None
         self.prev_action_mask = None
         self.cur_action_mask = None
-        self.episode = 0
         self.step_count = 0  # 重置step计数
         
         if self.seed is None:
             raise ValueError("seed不能是None！")
         
         reset_game(instance_id=self.instance_id)
-
-        if self.level_range is not None:
-            self.set_level(random_select=True)
         
         if options and options.get("level", None) is not None:
-            self.set_level(level=int(options["level"]), random_select=False)
+            self.set_level(level=int(options["level"]))
+        else:
+            self.set_level()
 
         response = start_game(instance_id=self.instance_id, level=self.level, rand_seed=self.seed)
         observation = self._get_obs(response)
         info = self._get_info()
         self.prev_obs = observation
 
-        if options.get("save_records", True) and self.save_step_records_path:
+        if options and options.get("save_records", True) and self.save_step_records_path:
             self.save_step_records(self.save_step_records_path)
         self.current_round += 1
         self.step_records = []
@@ -200,12 +218,25 @@ class MatchThreeEnv(gym.Env):
         print(">>>>>> close!")
         pass
     
-    def set_level(self, level=None, random_select=True):
+    def set_level(self, level=None):
         # 选择关卡
-        if random_select:
-            self.level = np.random.randint(self.level_range[0], self.level_range[1])
+        if level is None:
+            if self.level_range:
+                if self._np_rng is not None:
+                    self.level = int(self._np_rng.integers(self.level_range[0], self.level_range[1]))
+                else:
+                    self.level = int(np.random.randint(self.level_range[0], self.level_range[1]))
+                logger.info("当前关卡选择模式：随机从给点范围内选择")
+
+            elif self.level_list:
+                self.level = self.level_list[self.current_round % len(self.level_list)]
+                logger.info("当前关卡选择模式：从给点列表中轮训选择")
         else:
             self.level = level
+            logger.info("当前关卡选择模式：跑指定关卡")
+
+
+        logger.info(f"当前选择关卡: {self.level}")
 
     def valid_action_mask(self):
         action_mask = self._get_action_mask(self.prev_obs)
@@ -301,9 +332,12 @@ class MatchThreeEnv(gym.Env):
         # 打印详细的奖励信息
         game_status = self.status_trans.get_match_game_status(obs)
         left_steps = self.status_trans.get_left_steps(obs)
+        rolling_win_rate_100 = (sum(self._recent_outcomes) / len(self._recent_outcomes)) if len(self._recent_outcomes) > 0 else 0.0
         
         logger.debug(
+            f"instance_id: {self.instance_id} | "
             f"level: {self.level} | "
+            f"rl step: {self.step_count}| "
             f"reward: {reward:.4f} | "
             f"target: {np.sum(self.cur_obs['target'])} |"
             f"target 种类: {np.sum(self.cur_obs['target_mask'])} |"
@@ -314,8 +348,9 @@ class MatchThreeEnv(gym.Env):
             # f"step_efficiency: {reward_detail.get('step_efficiency', 0):.2f} | "
             f"game_end_rw: {reward_detail.get('game_end', 0)} | "
             # f"difficulty_mult: {reward_detail.get('difficulty_multiplier', 1.0):.2f} | "
-            f"left steps: {left_steps} | "
-            f"game status: {game_status}"
+            f"game left steps: {left_steps} | "
+            f"game status: {game_status} | "
+            f"win rate: {rolling_win_rate_100:.2f}"
         )
         
         if game_status != 0:
