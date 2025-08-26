@@ -72,6 +72,8 @@ def list_json_files():
                 rel_path = os.path.relpath(os.path.join(root, fname), abs_dir)
                 result_files.append(rel_path)
     files = result_files
+    # INSERT_YOUR_CODE
+    files.sort()
 
     return jsonify(files)
 
