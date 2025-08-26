@@ -8,6 +8,7 @@ from game_bot.env import action_mask
 from game_bot.env.match_api import start_game, game_operation, reset_game
 from game_bot.env.match_reward import hamming_distance, Match3RewardCalculator
 from game_bot.env.action_mask import update_direction_masks_by_board, update_direction_masks_by_elimination_and_tool, update_direction_mask_for_tool_swap
+from loguru import logger
 
 
 class MatchThreeEnv(gym.Env):
@@ -74,7 +75,7 @@ class MatchThreeEnv(gym.Env):
         self.step_count += 1
         action = int(action[0])
         row, col, operation_type = decode_action(action, self.board_col_size, self.operation_type_num)
-
+        logger.debug(f"可选动作数: {prev_action_mask.sum(axis=0)}, row: {row}, col: {col}, operation_type: {operation_type}")
         prev_observation = self.prev_obs.copy() if self.prev_obs is not None else None
         # 记录输入动作
         step_action = {
@@ -101,7 +102,6 @@ class MatchThreeEnv(gym.Env):
             reward = 0
             terminated = True
             truncated = True
-            info = self._get_info()
             # 记录错误信息
             step_record.update({
                 'observation': observation,
@@ -111,17 +111,20 @@ class MatchThreeEnv(gym.Env):
                 'error': str(e),
                 'response': None
             })
+
             self.step_records.append(step_record)
             if self.save_step_records_path:
-                self.save_step_records(self.save_step_records_path)
-                
+                self.save_step_records(self.save_step_records_path) # TODO: 稍后看看在游戏超出步数的时候怎么保存这个日志。
+            
+            info = self._get_info(step_record)
+
             self.step_records = []
+
 
             return observation, reward, terminated, truncated, info
 
         observation = self._get_obs(response)
         self.cur_obs = observation
-        info = self._get_info()
         cur_action_mask = observation['action_mask'].copy().reshape(self.board_row_size * self.board_col_size, 5)
         reward, reward_detail = self._get_reward(response, prev_action_mask, cur_action_mask)
         
@@ -153,9 +156,12 @@ class MatchThreeEnv(gym.Env):
         if terminated and self.save_step_records_path:
             self.save_step_records(self.save_step_records_path)
 
+        info = self._get_info(step_record)
+
         return observation, reward, terminated, truncated, info
 
     def reset(self, seed: Optional[int] = 0, options: Optional[dict] = None):
+        
         super().reset(seed=seed)
         self.prev_obs = None
         self.cur_obs = None
@@ -168,14 +174,20 @@ class MatchThreeEnv(gym.Env):
             raise ValueError("seed不能是None！")
         
         reset_game(instance_id=self.instance_id)
+
         if self.level_range is not None:
-            self.level = np.random.randint(self.level_range[0], self.level_range[1])
+            self.set_level(random_select=True)
+        
+        if options and options.get("level", None) is not None:
+            self.set_level(level=int(options["level"]), random_select=False)
 
         response = start_game(instance_id=self.instance_id, level=self.level, rand_seed=self.seed)
         observation = self._get_obs(response)
         info = self._get_info()
         self.prev_obs = observation
 
+        if options.get("save_records", True) and self.save_step_records_path:
+            self.save_step_records(self.save_step_records_path)
         self.current_round += 1
         self.step_records = []
         
@@ -188,6 +200,13 @@ class MatchThreeEnv(gym.Env):
         print(">>>>>> close!")
         pass
     
+    def set_level(self, level=None, random_select=True):
+        # 选择关卡
+        if random_select:
+            self.level = np.random.randint(self.level_range[0], self.level_range[1])
+        else:
+            self.level = level
+
     def valid_action_mask(self):
         action_mask = self._get_action_mask(self.prev_obs)
         return action_mask.reshape(-1, ) # shape: (N*5, )
@@ -211,8 +230,9 @@ class MatchThreeEnv(gym.Env):
         # 先只根据middleItems层的元素来看是否可以点击，只有道具可以点击
         click_mask = np.int32(item_group_arr[1] == 2).reshape(-1, )
 
+        # 地图上不能移动的格子，不能进行任何操作
         update_direction_masks_by_board(
-            board_mask, can_move_arr,
+            board_mask, can_move_arr, item_group_arr,
             left_mask, right_mask, up_mask, down_mask,
             self.board_row_size, self.board_col_size
         )
@@ -237,8 +257,11 @@ class MatchThreeEnv(gym.Env):
 
 
 
-    def _get_info(self):
-        info = {}
+    def _get_info(self, step_record=None):
+        if step_record is None:
+            return {}
+
+        info = step_record
         return info
     
     def _get_obs(self, response):
@@ -279,8 +302,7 @@ class MatchThreeEnv(gym.Env):
         game_status = self.status_trans.get_match_game_status(obs)
         left_steps = self.status_trans.get_left_steps(obs)
         
-        """
-        print(
+        logger.debug(
             f"level: {self.level} | "
             f"reward: {reward:.4f} | "
             f"target: {np.sum(self.cur_obs['target'])} |"
@@ -298,7 +320,7 @@ class MatchThreeEnv(gym.Env):
         
         if game_status != 0:
             print("\n")
-        """
+        
         
         return reward, reward_detail
 
@@ -326,7 +348,7 @@ class MatchThreeEnv(gym.Env):
         if not os.path.exists(path):
             os.makedirs(path)
 
-        path = os.path.join(path, f"round_{self.current_round-1}_steps.json")
+        path = os.path.join(path, f"round_{self.current_round}_steps.json")
         
         # 转换numpy数组为列表以便JSON序列化
         def convert_numpy(obj):
