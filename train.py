@@ -21,6 +21,10 @@ tmp_path = "./sb3_log/exp_level-1000"
 # set up logger
 new_logger = configure(tmp_path, ["stdout", "csv", "tensorboard"])
 
+# 设置loguru日志文件保存到本地
+logger.add(os.path.join(tmp_path, "train.log"), rotation="10 MB", retention="10 days", encoding="utf-8", enqueue=True)
+
+
 def mask_fn(env: gym.Env) -> np.ndarray:
     # Do whatever you'd like in this function to return the action mask
     # for the current env. In this example, we assume the env has a
@@ -102,6 +106,9 @@ def random_split_level(save_dir = "./level_splits"):
 
 if __name__ == "__main__":
     save_dir = "weights"
+    if not os.path.exists(save_dir):
+        os.makedirs(save_dir, exist_ok=True)
+
     train_levels, val_levels, test_levels = random_split_level()
     # exit(-1)
     # 创建多个环境
