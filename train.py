@@ -12,7 +12,7 @@ from sb3_contrib.common.wrappers import ActionMasker
 from sb3_contrib.ppo_mask import MaskablePPO
 from stable_baselines3 import PPO
 from game_bot.env.match3_env import MatchThreeEnv
-from game_bot.networks.feature_extractor import EmbeddingLayerExtractor
+from game_bot.networks.cnn_feature_extractor import CNNFeatureExtractor
 from stable_baselines3.common.logger import configure
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 from loguru import logger
@@ -66,7 +66,7 @@ def random_split_level(save_dir = "./level_splits"):
             train_levels = json.load(f)
     else:    
         logger.info(f"生成新的关卡分割")
-        all_levels = list(range(1, 1500))
+        all_levels = list(range(1, 50))
         random.shuffle(all_levels)
 
         # 分配数量
@@ -118,19 +118,25 @@ if __name__ == "__main__":
     # 使用 VecNormalize 并启用奖励归一化
     env = VecNormalize(env, norm_obs=False, norm_reward=True, clip_obs=200., clip_reward=200.)
 
+    # CNN 网络配置
     policy_kwargs = dict(
-                        features_extractor_class=EmbeddingLayerExtractor,
+                        features_extractor_class=CNNFeatureExtractor,
+                        features_extractor_kwargs=dict(features_dim=256),  # CNN输出维度
                         activation_fn=nn.ReLU,
-                        net_arch=[dict(pi=[256, 256, 128], 
-                                       vf=[256, 256, 128])]  # 更深的网络
+                        net_arch=[dict(pi=[256, 128], 
+                                       vf=[256, 128])]  # CNN已提取特征，网络可以浅一些
                         )
 
     model = MaskablePPO(MaskableMultiInputActorCriticPolicy, 
                 env, 
                 n_steps = n_steps, 
-                batch_size = 128,  # 增加batch_size
+                batch_size = 256,  # CNN的BatchNorm层需要更大的batch size
                 n_epochs = 10,
-                learning_rate = 3e-4,  # 添加学习率
+                learning_rate = 3e-4,  # CNN学习率
+                gamma = 0.99,  # 折扣因子
+                gae_lambda = 0.95,  # GAE参数
+                clip_range = 0.2,  # PPO裁剪范围
+                ent_coef = 0.01,  # 熵系数，鼓励探索
                 policy_kwargs=policy_kwargs, 
                 verbose=2)
                 
